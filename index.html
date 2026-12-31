@@ -3,7 +3,7 @@
 <head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KDLP Gym — Kualoa Map Testbed</title>
-<meta name="claude:search" content="KDLP Gym: an explorable testbed of the Kualoa Ranch map (USGS lidar terrain) with toggleable layers — grey clay mode, foliage, fauna, roads, tours, signs, buildings, labels, water and boundary.">
+<meta name="claude:search" content="KDLP Gym: an explorable testbed of the Kualoa Ranch map (USGS lidar terrain) with toggleable layers — grey clay mode, foliage, fauna, signs, buildings, labels, water and boundary.">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#9fd3ea;color:#fdf3d8;font:14px "Trebuchet MS",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -697,8 +697,7 @@ const LC=bytes(D.L);
 function height(x,z){const fx=(x-W)/S,fz=(z-N)/S,i=Math.floor(fx),j=Math.floor(fz);if(i<0||j<0||i>=nx-1||j>=nz-1)return -5;const u=fx-i,v=fz-j,k=j*nx+i;const h=(H[k]*(1-u)+H[k+1]*u)*(1-v)+(H[k+nx]*(1-u)+H[k+nx+1]*u)*v;const b=bmAt(x,z);return b==1?Math.max(h,1.2):b==2?-5:h>2?h:-5}
 const cover=(x,z)=>!inBnd(x,z)?0:LC[Math.round((z-N)/S)*nx+Math.round((x-W)/S)]||4;
 const grid=new Set(),G=6,gk=(i,j)=>i*100000+j;
-for(const[w,,p]of roads){const r=Math.ceil((w/2+4)/G);for(let i=1;i<p.length;i++){const[a,b]=p[i-1],[c,d]=p[i],n=Math.ceil(Math.hypot(c-a,d-b)/G)||1;for(let k=0;k<=n;k++){const u=Math.round((a+(c-a)*k/n)/G),v=Math.round((b+(d-b)*k/n)/G);for(let q=-r;q<=r;q++)for(let t=-r;t<=r;t++)if(q*q+t*t<=r*r)grid.add(gk(u+q,v+t))}}}
-const onRoad=(x,z)=>grid.has(gk(Math.round(x/G),Math.round(z/G)));
+const onRoad=()=>false; // roads removed: vegetation/fauna no longer avoid road corridors
 window.__gymReg={signs:[],water:[],boundary:[],herds:[]};const scene=new THREE.Scene();scene.background=new THREE.Color("#d8dfd2");const HAZE=!location.search.includes("haze=off");scene.fog=new THREE.Fog("#aebfc6",HAZE?750:1150,HAZE?6400:6800); /* subtle aerial perspective: blue-grey distance haze, ?haze=off disables */
 const cam=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,1,40000);
 const ren=new THREE.WebGLRenderer({antialias:true,logarithmicDepthBuffer:true});ren.info.autoReset=false;ren.setPixelRatio(Math.min(devicePixelRatio,1.5));ren.setSize(innerWidth,innerHeight);document.body.prepend(ren.domElement);
@@ -855,10 +854,6 @@ window.__signClear=SIGN_CLEAR.length;
  board.position.set(sx,7.6,sy2);board.rotation.y=gang+Math.PI/2;scene.add(board);
  window.__kdlpMakaha={x:gate[0],z:gate[1],stones:stones.length};}
 const roadM=[],bldM=[];
-for(const[w,c,p]of roads){const v=[],ix=[];
- for(let i=1;i<p.length;i++){const[a,b]=p[i-1],[e,d]=p[i],l=Math.hypot(e-a,d-b)||1,ox=-(d-b)/l*w/2,oz=(e-a)/l*w/2,n=Math.ceil(l/8);
-  for(let k=0;k<n;k++){const mx=a+(e-a)*(k+.5)/n,mz=b+(d-b)*(k+.5)/n;if(!inBnd(mx,mz))continue;const o=v.length/3;for(const t of[k/n,(k+1)/n])for(const s of[1,-1]){const x=a+(e-a)*t+ox*s,z=b+(d-b)*t+oz*s;v.push(x,Math.max(0,height(x,z))+.9,z)}ix.push(o,o+1,o+2,o+1,o+3,o+2)}}
- const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(v,3));g.setIndex(ix);g.computeVertexNormals();const ca=new Float32Array(v.length/3*4).fill(1);g.setAttribute("color",new THREE.BufferAttribute(ca,4));roadM.push([mesh(g,c?(w>10?"#b0683d":"#c08a55"):"#565a5e"),c])}
 for(const p of bld){if(!inBnd(p[0][0],p[0][1]))continue;
  if(SIGN_CLEAR.some(([sx,sz])=>{let inside=false,md=1e9;for(let i=0;i<p.length;i++){const[a,b]=p[i],[c,d]=p[(i+1)%p.length];
    if((b>sz)!==(d>sz)&&sx<(c-a)*(sz-b)/(d-b)+a)inside=!inside;
@@ -908,9 +903,8 @@ for(let z0=N+7;z0<N+(nz-1)*S;z0+=15)for(let x0=W+7;x0<W+(nx-1)*S;x0+=15){const x
  if(h<1||vrnd()>chance2[c]*(vegSeed===DEFSEED?1:.55+hash01(x0/240+9,z0/240,vegSeed)*.9)||roadBuffer(x,z,9))continue;
  const sp2=speciesFor(c,h,x,z);if(slopeAt(x,z)>SLOPE_MAX[sp2]+.15)continue;
  plantExtra(sp2,x,z,1.15+vrnd()*.85)}
-// grove clusters hugging roads and coast so the drive itself feels forested
-{const rp=roads.filter(r=>r[1]).flatMap(r=>r[2]);
- for(let gI=0;gI<420;gI++){const[a,b]=rp[vrnd()*rp.length|0],ga=vrnd()*7,gd=22+vrnd()*75,cx=a+Math.cos(ga)*gd,cz=b+Math.sin(ga)*gd;
+// grove clusters scattered across the valley (roads removed)
+{for(let gI=0;gI<420;gI++){const cx=-2400+vrnd()*4000,cz=-3400+vrnd()*5500;
   for(let i=0;i<16;i++){const x=cx+(vrnd()+vrnd()-1)*26,z=cz+(vrnd()+vrnd()-1)*26,h=height(x,z),c=cover(x,z);
    if(h<1||!c||roadBuffer(x,z,8))continue;
    const gsp=vpick(h>90?MID:LOW);if(slopeAt(x,z)>SLOPE_MAX[gsp]+.1||!spaceOK(x,z))continue;
@@ -1090,14 +1084,12 @@ const windU={value:0},windAmp={value:1},carU={value:new THREE.Vector2(0,0)};
    transformed.x+=fold*transformed.y*transformed.y*.85;
    transformed.y*=1.-.6*fold*transformed.y;`)};
  gm.customProgramCacheKey=()=>"grass2";
- const rp3=roads.filter(r=>r[1]).flatMap(r=>r[2]);
  buildGrass=()=>{grassCount=0;const byCell=new Map();
  const addGrass=(x,z,tall)=>{const h=height(x,z),cv=cover(x,z);if(signClear(x,z)||h<.5||!cv||onRoad(x,z)||slopeAt(x,z)>.95||(cv==1&&vrnd()<.6)||(cv==3&&vrnd()<.3))return;
   let patch=1;if(vegSeed!==DEFSEED){patch=hash01(Math.floor(x/90),Math.floor(z/90),vegSeed);if(vrnd()>.45+patch*.75)return}
   const k=gk(Math.floor(x/CELL),Math.floor(z/CELL));let a=byCell.get(k);if(!a)byCell.set(k,a=[]);
   a.push([x,h-.05,z,((tall?2.9:1.7)+vrnd()*(tall?1.4:1.1))*(vegSeed===DEFSEED?1:.8+patch*.5),vrnd()*7]);grassCount++};
- for(const[a,b]of rp3)for(let i=0;i<30;i++){const ang=vrnd()*7,d=8.5+Math.pow(vrnd(),1.5)*46;
-  addGrass(a+Math.cos(ang)*d,b+Math.sin(ang)*d,d<15&&vrnd()<.4)}
+ for(let i=0;i<170000;i++){const x=W+vrnd()*(nx-1)*S,z=N+vrnd()*(nz-1)*S;addGrass(x,z,vrnd()<.25)}
  for(const a of byCell.values()){a.sort((p,q)=>hash01(p[0],p[2],vegSeed+79)-hash01(q[0],q[2],vegSeed+79));
   const cols=a.map(([x,y,z])=>biomeTint(C.setHSL(.24+vrnd()*.05+(vegSeed===DEFSEED?0:(hash01(1,vegSeed,7)-.5)*.04),.55,.32+vrnd()*.2),x,z,y,cover(x,z),.45).clone());
   for(const[geo,lod2]of[[ggNear,0],[ggFar,1]]){const im=new THREE.InstancedMesh(geo,gm,a.length);
@@ -1425,7 +1417,6 @@ for(let i=0;i<6;i++){B(7,3,11,["#c2542e","#3f6e8c","#5d8a44"][i%3],1205+i*15,-25
 fence(1120,195,160,95);barn(1185,95,.15);LB("Horse Paddocks & Stables",1120,195,24);
 for(const[tx,tz]of[[1080,180],[1160,215],[1350,500],[900,420]])B(12,2.4,4,"#7d94a0",tx,tz,.4);
 {const ch=mesh(new THREE.CylinderGeometry(4.5,6.5,34,8),"#8d8578",1338,20,-352);for(const[dx,dz,w,ry]of[[-14,0,26,.2],[12,8,20,1.2],[0,-14,24,0]])B(w,9,3,"#9a9184",1324+dx,-350+dz,ry)}
-for(const[w,c,pts]of roads){if(c)continue;for(let i=1;i<pts.length;i++){const[a,b]=pts[i-1],[e,d]=pts[i];if(Math.hypot(e-a,d-b)<26)continue;const mx=(a+e)/2,mz=(b+d)/2;if(!inBnd(mx,mz))continue;B(1.4,.35,11,"#ffd23f",mx,mz,Math.atan2(e-a,d-b),1.15)}}
 B(2,13,2,"#5a5a5a",1362,210);B(17,9,.7,"#1e6e46",1362,210,.5,13);LB("Kamehameha Hwy · Route 83",1362,210,34);
 LB("Secret Island",540,1668,26);
 for(let i=0;i<7;i++)B(13,.8,6,"#a9743f",520,1648-i*13,0,1.2);
@@ -1692,7 +1683,6 @@ const mc=$("map").getContext("2d"),X0=-2750,Z0=-3550,K=.052,mm=(a,b)=>[(a-X0)*K,
 const base=document.createElement("canvas");base.width=240;base.height=360;const bc=base.getContext("2d");bc.fillStyle="#2f86a6";bc.fillRect(0,0,240,360);
 bc.save();bc.beginPath();BND.forEach(([a,b],i)=>i?bc.lineTo(...mm(a,b)):bc.moveTo(...mm(a,b)));bc.closePath();bc.clip();bc.fillStyle="#4d8f3f";bc.fillRect(0,0,240,360);
 for(let j=0;j<nz;j+=2)for(let i=0;i<nx;i+=2){const c=LC[j*nx+i];if(c){bc.fillStyle=tone[c];bc.fillRect(...mm(W+i*S,N+j*S),3,3)}}
-for(const[w,c,p]of roads){bc.strokeStyle="rgba(190,190,190,.38)";bc.lineWidth=1;bc.beginPath();p.forEach(q=>bc.lineTo(...mm(...q)));bc.stroke()}
 bc.restore();
 for(const ring of POND){bc.beginPath();ring.forEach(([a,b],i)=>i?bc.lineTo(...mm(a,b)):bc.moveTo(...mm(a,b)));bc.closePath();bc.fillStyle="#2f86a6";bc.fill();bc.strokeStyle="#ffd23f";bc.lineWidth=1.5;bc.stroke()}
 bc.beginPath();BND.forEach(([a,b],i)=>i?bc.lineTo(...mm(a,b)):bc.moveTo(...mm(a,b)));bc.closePath();bc.strokeStyle="#ffd23f";bc.lineWidth=2;bc.stroke();
@@ -1863,56 +1853,9 @@ const terrHi=new THREE.MeshLambertMaterial({flatShading:true,vertexColors:true})
  };m.customProgramCacheKey=()=>"terrHaze"};hazePatch(terrHi);hazePatch(terrain.material)}
 terrain.receiveShadow=true;
 function worldUV(g,div){const p=g.attributes.position,u=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){u[i*2]=p.getX(i)/div;u[i*2+1]=p.getZ(i)/div}g.setAttribute("uv",new THREE.BufferAttribute(u,2))}
-for(const[m,c]of roadM){worldUV(m.geometry,14);const col=m.material.color,sf=c?dirt:stone;m.material=new THREE.MeshLambertMaterial({flatShading:true,color:col,side:THREE.DoubleSide,vertexColors:true,transparent:true,depthWrite:false});m.receiveShadow=true;m.renderOrder=2}
 
-// ---------- route focus: exact KML route wide orange; unused segments faint grey ----------
-const routeMat=new THREE.MeshBasicMaterial({color:0xff7a1a,transparent:true,opacity:.97,depthWrite:false});
-const casingMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.92,depthWrite:false});
-const greyTourMat=new THREE.MeshBasicMaterial({color:0x9a9da0,transparent:true,opacity:.4,depthWrite:false});
-let routeMesh=null,casingMesh=null,routeLabel=null;
-function ribbonGeo(p,halfW,yOff,water){
- const v=[],ix=[];
- for(let i=1;i<p.length;i++){const[a,b]=p[i-1],[e,d]=p[i],l=Math.hypot(e-a,d-b)||1,ox=-(d-b)/l*halfW,oz=(e-a)/l*halfW,n=Math.max(1,Math.ceil(l/10));
-  for(let k=0;k<n;k++){const o=v.length/3;for(const t of[k/n,(k+1)/n])for(const sg of[1,-1]){const x=a+(e-a)*t+ox*sg,z=b+(d-b)*t+oz*sg;v.push(x,(water?0:Math.max(0,height(x,z)))+yOff,z)}ix.push(o,o+1,o+2,o+1,o+3,o+2)}}
- const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(v,3));g.setIndex(ix);return g}
-const greyTours={};
-for(const n in tours){if(n==="Ocean Voyage")continue;const gm=new THREE.Mesh(ribbonGeo(tours[n],2.2,1.15,false),greyTourMat);gm.renderOrder=3;scene.add(gm);greyTours[n]=gm}
-const roadFade=roadM.map(([m])=>{const col=m.material.color,lum=(col.r+col.g+col.b)/3;return{m,ratio:[lum/Math.max(col.r,.01),lum/Math.max(col.g,.01),lum/Math.max(col.b,.01)],from:null,to:null}});
-let fadeT=1;
-function showRoute(){
- const p=tours[sel.value];if(!p)return;
- const water=sel.value==="Ocean Voyage";
- const cg=ribbonGeo(p,8.6,1.25,water),rg=ribbonGeo(p,7,1.5,water);
- if(casingMesh){casingMesh.geometry.dispose();casingMesh.geometry=cg}else{casingMesh=new THREE.Mesh(cg,casingMat);casingMesh.renderOrder=4;scene.add(casingMesh)}
- if(routeMesh){routeMesh.geometry.dispose();routeMesh.geometry=rg}else{routeMesh=new THREE.Mesh(rg,routeMat);routeMesh.renderOrder=5;scene.add(routeMesh)}
- for(const n in greyTours)greyTours[n].visible=n!==sel.value;
- const mid=p[Math.floor(p.length/2)];if(routeLabel)scene.remove(routeLabel);routeLabel=label(sel.value);routeLabel.scale.set(58,9,1);routeLabel.position.set(mid[0],Math.max(3,height(mid[0],mid[1]))+34,mid[1]);scene.add(routeLabel);
- // spatial grid of densified route points for segment-level on/off test
- const CELL=24,grid=new Map();
- const addPt=(x,z)=>{const k=Math.floor(x/CELL)+","+Math.floor(z/CELL);if(!grid.has(k))grid.set(k,[]);grid.get(k).push([x,z])};
- for(let i=1;i<p.length;i++){const[a,b]=p[i-1],[e,d]=p[i],l=Math.hypot(e-a,d-b),n=Math.max(1,Math.ceil(l/8));for(let k=0;k<=n;k++)addPt(a+(e-a)*k/n,b+(d-b)*k/n)}
- const nearRoute=(x,z)=>{const cx=Math.floor(x/CELL),cz=Math.floor(z/CELL);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const cell=grid.get((cx+i)+","+(cz+j));if(!cell)continue;for(const q of cell)if(Math.hypot(q[0]-x,q[1]-z)<13)return true}return false};
- for(const r of roadFade){
-  const pos=r.m.geometry.attributes.position,colA=r.m.geometry.attributes.color;
-  r.from=new Float32Array(colA.array);r.to=new Float32Array(colA.array);
-  for(let q=0;q<pos.count;q+=4){
-   let mx=0,mz=0;for(let t=0;t<4;t++){mx+=pos.getX(q+t)/4;mz+=pos.getZ(q+t)/4}
-   const on=water?false:nearRoute(mx,mz);
-   for(let t=0;t<4;t++){const o=(q+t)*4;
-    if(on){r.to[o]=1;r.to[o+1]=1;r.to[o+2]=1;r.to[o+3]=1}
-    else{r.to[o]=r.ratio[0];r.to[o+1]=r.ratio[1];r.to[o+2]=r.ratio[2];r.to[o+3]=.13}}}
- }
- fadeT=0;
-}
-const tourParam=new URLSearchParams(location.search).get("tour");
-if(tourParam&&tours[tourParam])sel.value=tourParam;
-sel.addEventListener("change",showRoute);showRoute();
+function showRoute(){}
 if(new URLSearchParams(location.search).has("top"))setTimeout(()=>{setGod(true);gx=-150;gz=-650;gd=5400;gpit=1.52;gyaw=0},120);
-(function fadeLoop(){requestAnimationFrame(fadeLoop);
- if(fadeT<1){fadeT=Math.min(1,fadeT+.045);const e=fadeT*fadeT*(3-2*fadeT);
-  for(const r of roadFade){if(!r.to)continue;const a=r.m.geometry.attributes.color;for(let i=0;i<a.array.length;i++)a.array[i]=r.from[i]+(r.to[i]-r.from[i])*e;a.needsUpdate=true}}
- if(routeMesh)routeMat.opacity=.94+.05*Math.sin(performance.now()*.003);
-})();
 {for(const m of bldM){m.material=new THREE.MeshLambertMaterial({flatShading:true,color:m.material.color});const p=m.geometry.attributes.position,c=new Float32Array(p.count*3);for(let i=0;i<p.count;i++){const k=p.getY(i)<1?.55:1;c[i*3]=c[i*3+1]=c[i*3+2]=k}m.geometry.setAttribute("color",new THREE.BufferAttribute(c,3));m.material.vertexColors=true;m.castShadow=m.receiveShadow=true}}
 // rim light (Fresnel) on truck and wildlife, backlit leaves (SSS approximation)
 const sunV={value:new THREE.Vector3()};
@@ -2551,7 +2494,7 @@ ren.setAnimationLoop(now=>{const dt=Math.max(.001,Math.min(.05,(now-last)/1000))
  arrow.visible=!!next&&!auto;if(next){arrow.position.set(x,sy+9,z);const want=Math.atan2(next.p[0]-x,next.p[1]-z);step(aim,aim.p+Math.atan2(Math.sin(want-aim.p),Math.cos(want-aim.p)),dt);arrow.rotation.set(0,aim.p,0);arrow.position.y+=Math.sin(now*.004)*.35*MO()}
  hud(next);
  if(quiet>0&&(quiet-=dt)<=0)$("msg").hidden=true;
- mc.drawImage(base,0,0);mc.lineJoin="round";mc.lineCap="round";for(const n in tours){if(n===sel.value)continue;mc.strokeStyle="rgba(175,175,175,.5)";mc.lineWidth=1;mc.beginPath();tours[n].forEach(q=>mc.lineTo((q[0]-X0)*K,(q[1]-Z0)*K));mc.stroke()}{const p=tours[sel.value];if(p){for(const[st,lw]of[["#ffffff",4.4],["#ff7a1a",2.9]]){mc.strokeStyle=st;mc.lineWidth=lw;mc.beginPath();p.forEach(q=>mc.lineTo((q[0]-X0)*K,(q[1]-Z0)*K));mc.stroke()}}}for(const s of stops)dot(s.p[0],s.p[1],s.got?"#ffffff":"#ffd23f",4);dot(x,z,"#d7261e",5);if(drone)dot(dx2,dz2,"#00e5ff",5);
+ mc.drawImage(base,0,0);for(const s of stops)dot(s.p[0],s.p[1],s.got?"#ffffff":"#ffd23f",4);dot(x,z,"#d7261e",5);if(drone)dot(dx2,dz2,"#00e5ff",5);
  ride(dt,now/1000);
  if(sel.value=="Ocean Voyage"&&kind=="boat"&&!drone&&!god){oh.style.display="block";
   const legs=["Secret Island","Kāneʻohe Bay","Kāneʻohe Bay","Mokoliʻi ahead","Around Mokoliʻi","Around Mokoliʻi","Kāneʻohe Bay","Return leg","Return leg","Secret Island"];
@@ -2560,7 +2503,7 @@ ren.setAnimationLoop(now=>{const dt=Math.max(.001,Math.min(.05,(now-last)/1000))
  zipFx(dt);window.__cmpFx();ferryFx(now/1000);gfx(dt,now/1000);plusFx(dt,now/1000);ren.render(scene,cam)});
 
 // ---------- KDLP GYM: testbed layer (no gameplay) ----------
-const GYM={grey:false,foliage:true,fauna:true,roads:false,tours:false,signs:true,buildings:true,labels:true,water:true,boundary:true,minimap:true};
+const GYM={grey:false,foliage:true,fauna:true,signs:true,buildings:true,labels:true,water:true,boundary:true,minimap:true};
 window.__gymState=GYM;
 const gymReg=window.__gymReg||{signs:[],water:[],boundary:[],herds:[]};
 // strip gameplay: vehicles, traffic, narration, photo, drone, zipline rider, ferry/catamaran
@@ -2593,14 +2536,7 @@ const _stopsFx=stopsFx;stopsFx=function(dt,t,n){_stopsFx(dt,t,null);try{beacon.v
 // layer collections
 const gymLabels=[];scene.traverse(o=>{if(o.isSprite)gymLabels.push(o)});
 function gymSet(list,on){for(const o of list)if(o)o.visible=on}
-function gymRoadColors(){for(const[m]of roadM){const a=m.geometry.attributes.color;
- if(a&&GYM.roads&&!GYM.tours){a.array.fill(1);a.needsUpdate=true}}}
 function gymApply(){
- gymSet(roadM.map(r=>r[0]),GYM.roads);gymRoadColors();
- if(GYM.tours&&GYM.roads)try{showRoute()}catch(e){}
- gymSet(Object.values(greyTours),GYM.tours);
- if(routeMesh)routeMesh.visible=GYM.tours;if(casingMesh)casingMesh.visible=GYM.tours;
- if(routeLabel)routeLabel.visible=GYM.tours&&GYM.labels;
  gymSet(gymReg.signs,GYM.signs);
  gymSet(bldM,GYM.buildings);
  gymSet(gymLabels,GYM.labels);
@@ -2702,8 +2638,6 @@ gym.innerHTML=`<header><div><b>KDLP GYM</b><br><span>MAP TESTBED</span></div>
  <h4>LAYERS</h4>
  <label><input type="checkbox" data-k="foliage" checked>Foliage</label>
  <label><input type="checkbox" data-k="fauna" checked>Fauna</label>
- <label><input type="checkbox" data-k="roads">Roads / trails</label>
- <label><input type="checkbox" data-k="tours">Tour routes</label>
  <label><input type="checkbox" data-k="signs" checked>Signs</label>
  <label><input type="checkbox" data-k="buildings" checked>Buildings</label>
  <label><input type="checkbox" data-k="labels" checked>Labels</label>
