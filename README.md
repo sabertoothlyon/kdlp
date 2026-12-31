@@ -1,8 +1,8 @@
 # KDLP Gym — Kualoa Map Testbed
 
-A gameplay gym / testbed cloned from [KDLP](https://github.com/sabertoothlyon/kdlp): the full Kualoa Ranch map with all playable game aspects removed — no truck, horse, drone, zipline ride, tours gameplay, narration or photo mode. Just the massive map, a free camera, and layer toggles for inspecting the build.
+A gameplay gym / testbed cloned from the KDLP game, now [kdlp-game](https://github.com/sabertoothlyon/kdlp-game): the full Kualoa Ranch map with all playable game aspects removed — no truck, horse, drone, zipline ride, tours gameplay, narration or photo mode. Just the massive map, a free camera, and layer toggles for inspecting the build.
 
-**Live:** https://sabertoothlyon.github.io/kdlp-gym/
+**Live:** https://sabertoothlyon.github.io/kdlp/
 
 ## Camera
 - Drag to pan, right-drag to orbit/tilt, scroll or pinch to zoom, two-finger twist to turn
@@ -17,6 +17,11 @@ A gameplay gym / testbed cloned from [KDLP](https://github.com/sabertoothlyon/kd
 - **Tour routes** — off by default
 - **Signs** — wayfinding + ahupuaʻa signs
 - **Buildings**, **Labels**, **Water**, **Boundary**, **Minimap + compass**
+
+## Pro tools
+- **Wireframe overlay**, **Contour lines (50 m)**, **Grid + scale ruler + north arrow**, **Performance stats** (FPS / draw calls / triangles per frame)
+- **Height exaggeration** slider 0.5–2.5×, **Time of day** slider, **Fog / haze** slider
+- **Camera bookmarks**: Visitor Center, Jurassic Park log, Secret Island, Puʻu ʻŌhulehule summit, top-down, whole map
 
 ## Map data
 USGS 3DEP 1 m lidar DEM (HI_NOAAMauiOahu_2020_B20, public domain), ranch boundary to Puʻu ʻŌhulehule, Mōliʻi Pond, Mokoliʻi, landcover coloring — same terrain fidelity as KDLP. Map data © OpenStreetMap contributors; land cover: USGS. Unofficial, not for navigation.

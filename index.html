@@ -2724,6 +2724,121 @@ if(innerWidth<700)gym.classList.add("closed"),document.getElementById("gymFold")
 gymApply();tick=0;
 window.__gymReady=true;
 
+// ---------- KDLP GYM pro tools ----------
+Object.assign(GYM,{wireframe:false,contours:false,grid:false,stats:false,heightEx:1,time:11.5,fog:.35});
+const gymPro=document.createElement("div");
+gymPro.innerHTML=`
+ <h4>PRO TOOLS</h4>
+ <label><input type="checkbox" data-p="wireframe">Wireframe overlay</label>
+ <label><input type="checkbox" data-p="contours">Contour lines (50 m)</label>
+ <label><input type="checkbox" data-p="grid">Grid + scale ruler</label>
+ <label><input type="checkbox" data-p="stats">Performance stats</label>
+ <label class="sl">Height exaggeration <span id="gymExV">1.0×</span>
+  <input type="range" id="gymEx" min="0.5" max="2.5" step="0.1" value="1"></label>
+ <label class="sl">Time of day <span id="gymTimeV">11:30</span>
+  <input type="range" id="gymTime" min="5.5" max="21.5" step="0.1" value="11.5"></label>
+ <label class="sl">Fog / haze <span id="gymFogV">35%</span>
+  <input type="range" id="gymFog" min="0" max="1" step="0.05" value="0.35"></label>
+ <h4>CAMERA BOOKMARKS</h4>
+ <div class="bm">
+  <button data-bm="visitor">Visitor Center</button>
+  <button data-bm="log">Jurassic Park log</button>
+  <button data-bm="secret">Secret Island</button>
+  <button data-bm="summit">Puʻu ʻŌhulehule</button>
+  <button data-bm="top">Top-down</button>
+  <button data-bm="home">Whole map</button>
+ </div>
+ <div id="gymStats" hidden></div>`;
+gym.querySelector(".body").insertBefore(gymPro,gym.querySelector("footer"));
+const gymProCss=document.createElement("style");gymProCss.textContent=`
+#gym .body{max-height:78vh;overflow-y:auto}
+#gym label.sl{display:block;padding:6px 0 2px}
+#gym label.sl span{float:right;color:#8fa3b5;font-variant-numeric:tabular-nums}
+#gym input[type=range]{width:100%;accent-color:#2e8f6e;margin:4px 0 2px}
+#gym .bm{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#gym .bm button{position:static;height:30px;border-radius:7px;border:1px solid rgba(255,255,255,.16);
+ background:rgba(255,255,255,.07);color:#e8edf2;font:600 11px inherit;cursor:pointer;padding:0 4px}
+#gymStats{margin-top:10px;padding:8px 10px;border:1px solid rgba(255,255,255,.14);border-radius:8px;
+ font:12px/1.6 ui-monospace,Menlo,monospace;color:#bfe3d2;white-space:pre}
+#gymRuler{position:fixed;left:12px;bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:9999;
+ font:11px -apple-system,system-ui,sans-serif;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7);display:none}
+#gymRuler .bar{height:5px;border:1.5px solid #fff;border-top:none;background:rgba(0,0,0,.25)}
+#gymRuler .lab{display:flex;justify-content:space-between;margin-top:2px}
+#gymNorth{font-size:15px;text-align:center;line-height:1}`;
+document.head.append(gymProCss);
+// wireframe
+function gymWireframe(on){scene.traverse(o=>{if(o.isSprite)return;
+ const ms=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+ for(const m of ms)if("wireframe" in m)m.wireframe=on})}
+// contours: marching squares on DEM at 50 m
+let gymContour=null;
+function gymBuildContours(){const pos=[];
+ for(let lvl=50;lvl<=650;lvl+=50)
+  for(let j=0;j<nz-1;j++)for(let i=0;i<nx-1;i++){
+   const a=H[j*nx+i],b=H[j*nx+i+1],c=H[(j+1)*nx+i+1],d=H[(j+1)*nx+i];
+   if(Math.min(a,b,c,d)>=lvl||Math.max(a,b,c,d)<lvl)continue;
+   const x0=W+i*S,z0=N+j*S,pts=[];
+   const edge=(h1,h2,x1,z1,x2,z2)=>{if((h1<lvl)!==(h2<lvl)){const t=(lvl-h1)/(h2-h1);pts.push([x1+(x2-x1)*t,z1+(z2-z1)*t])}};
+   edge(a,b,x0,z0,x0+S,z0);edge(b,c,x0+S,z0,x0+S,z0+S);
+   edge(d,c,x0,z0+S,x0+S,z0+S);edge(a,d,x0,z0,x0,z0+S);
+   if(pts.length>=2)pos.push(pts[0][0],lvl+1.6,pts[0][1],pts[1][0],lvl+1.6,pts[1][1]);
+   if(pts.length===4)pos.push(pts[2][0],lvl+1.6,pts[2][1],pts[3][0],lvl+1.6,pts[3][1])}
+ const g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+ gymContour=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x1c2b33,transparent:true,opacity:.5,depthTest:false}));
+ gymContour.renderOrder=998;gymContour.frustumCulled=false;scene.add(gymContour);
+ window.__gymContours=pos.length/6}
+// grid + ruler + north
+const gymGrid=new THREE.GridHelper(6000,60,0xffffff,0x9fb4c0);
+gymGrid.position.set(-200,3,-700);gymGrid.material.transparent=true;gymGrid.material.opacity=.28;
+gymGrid.material.depthTest=false;gymGrid.renderOrder=997;gymGrid.visible=false;scene.add(gymGrid);
+const gymRuler=document.createElement("div");gymRuler.id="gymRuler";
+gymRuler.innerHTML=`<div id="gymNorth">⬆ N</div><div class="bar" id="gymRulerBar"></div>
+ <div class="lab"><span>0</span><span id="gymRulerLab">500 m</span></div>`;
+document.body.append(gymRuler);
+setInterval(()=>{if(!GYM.grid)return;
+ const mpp=gd*2*Math.tan(cam.fov*Math.PI/360)/innerHeight;
+ let best=100;for(const L of[50,100,200,500,1000,2000])if(L/mpp<170)best=L;
+ document.getElementById("gymRulerBar").style.width=(best/mpp)+"px";
+ document.getElementById("gymRulerLab").textContent=best>=1000?(best/1000)+" km":best+" m";
+ document.getElementById("gymNorth").style.transform=`rotate(${gyaw-Math.PI}rad)`},200);
+// fog override (god camera rewrites fog each frame)
+setInterval(()=>{if(!scene.fog)return;const f=GYM.fog;
+ scene.fog.near=gd*(2.4-2*f)+200;scene.fog.far=gd*(7-5.2*f)+1500},120);
+// stats
+let gymFrames=0,gymFramesTotal=0,gymFpsT=performance.now(),gymFps=0;
+(function gymCount(){requestAnimationFrame(gymCount);gymFrames++;gymFramesTotal++;
+ const now=performance.now();if(now-gymFpsT>=1000){gymFps=Math.round(gymFrames*1000/(now-gymFpsT));gymFrames=0;gymFpsT=now}})();
+let gymLastFrames=0;
+setInterval(()=>{const calls=ren.info.render.calls,tris=ren.info.render.triangles;
+ const frames=Math.max(1,gymFramesTotal-gymLastFrames);gymLastFrames=gymFramesTotal;ren.info.reset();
+ if(!GYM.stats)return;const el=document.getElementById("gymStats");
+ el.textContent=`FPS        ${gymFps}\nDraw calls ${Math.round(calls/frames)}/frame\nTriangles  ${Math.round(tris/frames).toLocaleString()}/frame\nCam dist   ${Math.round(gd)} m`},1000);
+// bookmarks
+const GYM_BM={visitor:[1262,-98,520,.8],log:[245,-1698,650,.8],secret:[540,1668,750,.8],
+ summit:[-2621,800,950,.85]};
+gymPro.querySelectorAll("[data-bm]").forEach(b=>b.onclick=()=>{
+ const k=b.dataset.bm;if(k==="top")return gymTop();if(k==="home")return gymHome();
+ const[x2,z2,d,p]=GYM_BM[k];gx=x2;gz=z2;gd=d;gpit=p;gyaw=Math.PI;clampG();tick=0});
+// pro toggles + sliders
+gymPro.querySelectorAll("input[data-p]").forEach(inp=>inp.onchange=()=>{
+ const k=inp.dataset.p;GYM[k]=inp.checked;
+ if(k==="wireframe")gymWireframe(inp.checked);
+ else if(k==="contours"){if(inp.checked&&!gymContour)gymBuildContours();
+  if(gymContour)gymContour.visible=inp.checked}
+ else if(k==="grid"){gymGrid.visible=inp.checked;gymRuler.style.display=inp.checked?"block":"none"}
+ else if(k==="stats")document.getElementById("gymStats").hidden=!inp.checked});
+document.getElementById("gymEx").oninput=e=>{GYM.heightEx=+e.target.value;
+ scene.scale.y=GYM.heightEx;
+ document.getElementById("gymExV").textContent=GYM.heightEx.toFixed(1)+"×"};
+document.getElementById("gymTime").oninput=e=>{GYM.time=+e.target.value;
+ todSel.value="day";clockH=GYM.time;
+ const h=Math.floor(GYM.time),m=Math.round((GYM.time-h)*60);
+ document.getElementById("gymTimeV").textContent=h+":"+String(m).padStart(2,"0")};
+document.getElementById("gymFog").oninput=e=>{GYM.fog=+e.target.value;
+ document.getElementById("gymFogV").textContent=Math.round(GYM.fog*100)+"%"};
+window.__gymPro=true;
+
 })();
 </script>
 <div id="attr" style="position:fixed;left:50%;transform:translateX(-50%);bottom:2px;font-size:11px;color:#fff;text-shadow:0 0 3px #000;white-space:nowrap">Map data © <a style="color:#fff" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Land cover: USGS</div>
