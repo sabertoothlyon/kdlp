@@ -1,6 +1,6 @@
 # KDLP Gym — Kualoa Map Testbed
 
-A gameplay gym / testbed cloned from the KDLP game, now [kdlp-game](https://github.com/sabertoothlyon/kdlp-game): the full Kualoa Ranch map with all playable game aspects removed — no truck, horse, drone, zipline ride, tours gameplay, narration or photo mode. Just the massive map, a free camera, and layer toggles for inspecting the build. Roads, trails and tour routes are removed entirely.
+A gameplay gym / testbed cloned from the KDLP game, now [kdlp-game](https://github.com/sabertoothlyon/kdlp-game): the full Kualoa Ranch map with all playable game aspects removed — no truck, horse, drone, zipline ride, tours gameplay, narration or photo mode. Just the massive map, a free camera, and layer toggles for inspecting the build. Roads, trails and tour routes are removed entirely, as is all of the old game UI (HUD, menus, driving buttons, loading sign) — the professional gym panel is static HTML, so it is the first paint with no old-style flash on load.
 
 **Live:** https://sabertoothlyon.github.io/kdlp/
 
