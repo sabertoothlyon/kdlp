@@ -30,3 +30,8 @@ A gameplay gym / testbed cloned from the KDLP game, now [kdlp-game](https://gith
 
 ## Map data
 USGS 3DEP 1 m lidar DEM (HI_NOAAMauiOahu_2020_B20, public domain), ranch boundary to Puʻu ʻŌhulehule, Mōliʻi Pond, Mokoliʻi, landcover coloring — same terrain fidelity as KDLP. Map data © OpenStreetMap contributors; land cover: USGS. Unofficial, not for navigation.
+
+## Better-map pass (2026-12-31)
+- Terrain LOD: 72 chunks, 10 m near / 20 m mid / 40 m far (whole-map terrain ~51k tris vs ~810k).
+- True 5 m near-field patch (700 m around camera) from USGS 3DEP 1 m lidar, `assets/dem5.b64`.
+- See `MAP-DATA.md` for validation, spike cleanup, and why DSM/orthophoto were not used.
