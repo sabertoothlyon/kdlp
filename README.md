@@ -21,5 +21,12 @@ A gameplay gym / testbed cloned from the KDLP game, now [kdlp-game](https://gith
 - **Height exaggeration** slider 0.5–2.5×, **Time of day** slider, **Fog / haze** slider
 - **Camera bookmarks**: Visitor Center, Jurassic Park log, Secret Island, Puʻu ʻŌhulehule summit, top-down, whole map
 
+## Terrain-grid ports (absorbed from kualoa-terrain-grid)
+- **DEM display: Grid / Solid / Both** — raw DEM cell edges (east-west + north-south, no triangle diagonals), solid terrain, or both
+- **Minimap tap-to-jump** — tap the minimap to move the camera (or teleport the runner)
+- **Ground runner** — third-person human-height traversal, WASD/arrows or touch joystick, Shift sprint, Space / JUMP button
+- **Ragdoll trips** (toggle, off by default) — verlet ragdoll on hard landings and steep descents, then recovery
+- **Level designer** — place / scatter / erase foliage, 9 Oʻahu species (niu, hala, koa, kukui, ʻōhiʻa, hau, tī, fern, grass), brush size, undo, seed grove, clear, JSON export/import, autosave; authored plants are a separate layer from the shipped scatter
+
 ## Map data
 USGS 3DEP 1 m lidar DEM (HI_NOAAMauiOahu_2020_B20, public domain), ranch boundary to Puʻu ʻŌhulehule, Mōliʻi Pond, Mokoliʻi, landcover coloring — same terrain fidelity as KDLP. Map data © OpenStreetMap contributors; land cover: USGS. Unofficial, not for navigation.

@@ -60,6 +60,13 @@ canvas{display:block}
 #attr{position:fixed;left:50%;transform:translateX(-50%);bottom:2px;z-index:9990;font-size:11px;
  color:#e8edf2;background:rgba(16,20,24,.55);border-radius:6px;padding:1px 8px;white-space:nowrap}
 #attr a{color:#e8edf2}
+#gym .row button.on,#gymDesign button.on{background:#2e8f6e;color:#fff}
+#gymDesign select{width:100%;height:30px;border-radius:7px;background:rgba(255,255,255,.08);color:#e8edf2;border:1px solid rgba(255,255,255,.16)}
+#gymDesign .row{display:flex;gap:6px;margin-top:6px}
+#gymDesign .row button{flex:1;height:30px;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.07);color:#e8edf2;font:600 11px inherit;cursor:pointer}
+#gymJoy{position:fixed;left:18px;bottom:calc(24px + env(safe-area-inset-bottom,0px));width:104px;height:104px;border-radius:50%;background:rgba(16,20,24,.45);border:1px solid rgba(255,255,255,.3);z-index:9995;display:none;touch-action:none}
+#gymJoyKnob{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px;border-radius:50%;background:rgba(232,237,242,.85)}
+#gymJump{position:fixed;right:22px;bottom:calc(36px + env(safe-area-inset-bottom,0px));width:72px;height:72px;border-radius:50%;background:rgba(46,143,110,.85);border:1px solid rgba(255,255,255,.35);color:#fff;font:700 13px inherit;z-index:9995;display:none}
 @media (max-width:700px){
  #gym{width:196px}
  #map{width:72px;height:108px}
@@ -101,6 +108,22 @@ canvas{display:block}
   <input type="range" id="gymTime" min="5.5" max="21.5" step="0.1" value="11.5"></label>
  <label class="sl">Fog / haze <span id="gymFogV">35%</span>
   <input type="range" id="gymFog" min="0" max="1" step="0.05" value="0.35"></label>
+ <h4>DEM DISPLAY</h4>
+ <div class="row"><button data-dem="grid">Grid</button><button data-dem="solid">Solid</button><button data-dem="both">Both</button></div>
+ <h4>GROUND + DESIGN</h4>
+ <label><input type="checkbox" data-x="runner">Ground runner</label>
+ <label><input type="checkbox" data-x="ragdoll">Ragdoll trips</label>
+ <label><input type="checkbox" data-x="designer">Level designer</label>
+ <div id="gymDesign" hidden>
+  <div class="row"><button data-tool="place" class="on">Place</button><button data-tool="scatter">Scatter</button><button data-tool="erase">Erase</button></div>
+  <label class="sl">Species</label><select id="gymSpecies" aria-label="Species"></select>
+  <label class="sl">Brush <span id="gymBrushV">40 m</span><input type="range" id="gymBrush" min="10" max="140" step="5" value="40"></label>
+  <div class="row"><button id="gymDesignUndo">Undo</button><button id="gymDesignSeed">Seed grove</button><button id="gymDesignClear">Clear</button></div>
+  <div class="row"><button id="gymDesignExport">Export</button><button onclick="document.getElementById('gymDesignImport').click()">Import</button></div>
+  <input type="file" id="gymDesignImport" accept="application/json" hidden>
+  <div id="gymDesignCount" style="margin-top:6px;font-size:11px;color:#8fa3b5">0 authored plants</div>
+  <div style="font-size:10.5px;color:#8fa3b5">Click land to plant / erase. Autosaves on this device.</div>
+ </div>
  <h4>CAMERA BOOKMARKS</h4>
  <div class="bm">
   <button data-bm="visitor">Visitor Center</button>
@@ -112,10 +135,11 @@ canvas{display:block}
  </div>
  <div id="gymStats" hidden></div>
  </div>
- <footer>Drag pan · right-drag orbit · scroll/pinch zoom<br>WASD move · Q/E tilt · T top · R reset</footer>
+ <footer>Tap minimap to jump · runner WASD/joystick, Shift sprint, Space jump<br>Drag pan · right-drag orbit · scroll/pinch zoom<br>WASD move · Q/E tilt · T top · R reset</footer>
  </div>
 </div>
 <script>if(innerWidth<700){document.getElementById("gym").classList.add("closed");document.getElementById("gymFold").textContent="+"}</script>
+<div id="gymJoy" aria-label="Runner joystick"><div id="gymJoyKnob"></div></div><button id="gymJump">JUMP</button>
 <canvas id="map" width="240" height="360" aria-label="Ranch map"></canvas>
 <div id="cmp" role="img" aria-label="Compass heading"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><radialGradient id="cmpFace" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="#39434d"/><stop offset=".55" stop-color="#232c34"/><stop offset="1" stop-color="#141a20"/></radialGradient></defs><circle cx="50" cy="50" r="48" fill="url(#cmpFace)" stroke="rgba(255,255,255,.28)"/><circle cx="50" cy="50" r="41" fill="none" stroke="rgba(255,255,255,.16)"/><g id="cmpRose"><polygon points="50,12 55,45 88,50 55,55 50,88 45,55 12,50 45,45" fill="#8fa3b5" opacity=".85"/><polygon points="50,20 53,47 80,50 53,53 50,80 47,53 20,50 47,47" fill="#e8edf2"/><g font-family="-apple-system,system-ui,sans-serif" font-weight="700" font-size="13" fill="#e8edf2" text-anchor="middle"><text x="50" y="25">N</text><text x="78" y="55">E</text><text x="50" y="84">S</text><text x="22" y="55">W</text></g></g><polygon points="50,3 45,13 55,13" fill="#2e8f6e" stroke="#e8edf2" stroke-width="1"/><circle cx="50" cy="50" r="5" fill="#39434d" stroke="rgba(255,255,255,.4)"/></svg><span id="cmpDeg">000° N</span></div>
 <div id="attr">Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> · Land cover: USGS</div>
@@ -2705,6 +2729,238 @@ document.getElementById("gymFog").oninput=e=>{GYM.fog=+e.target.value;
  document.getElementById("gymFogV").textContent=Math.round(GYM.fog*100)+"%"};
 gymPro.querySelectorAll("input[data-p]").forEach(inp=>{if(inp.checked)inp.dispatchEvent(new Event("change"))});
 window.__gymPro=true;
+
+
+// ---------- Terrain-grid ports: DEM grid, minimap jump, runner, designer, ragdoll ----------
+Object.assign(GYM,{demMode:"solid",runner:false,designer:false,ragdoll:false});
+window.__gymPorts=true;
+// 1) Raw DEM grid / solid / both (cell edges only, no triangle diagonals)
+let gymDemLines=null;
+function gymBuildDemLines(){
+ const step=S<15?2:1,pos=[];
+ const yAt=(i,j)=>Math.max(H[j*nx+i],0)+1.2;
+ for(let j=0;j<nz;j+=step)for(let i=0;i<nx-step;i+=step){
+  if(H[j*nx+i]<-2&&H[j*nx+i+step]<-2)continue;
+  pos.push(W+i*S,yAt(i,j),N+j*S,W+(i+step)*S,yAt(i+step,j),N+j*S)}
+ for(let i=0;i<nx;i+=step)for(let j=0;j<nz-step;j+=step){
+  if(H[j*nx+i]<-2&&H[(j+step)*nx+i]<-2)continue;
+  pos.push(W+i*S,yAt(i,j),N+j*S,W+i*S,yAt(i,j+step),N+(j+step)*S)}
+ const g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+ gymDemLines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x20303a,transparent:true,opacity:.55}));
+ gymDemLines.frustumCulled=false;scene.add(gymDemLines);
+ window.__gymDemSegments=pos.length/6}
+function gymSetDemMode(mode){GYM.demMode=mode;
+ if(mode!=="solid"&&!gymDemLines)gymBuildDemLines();
+ if(gymDemLines)gymDemLines.visible=(mode==="grid"||mode==="both");
+ terrain.visible=(mode!=="grid");
+ document.querySelectorAll("[data-dem]").forEach(b=>b.classList.toggle("on",b.dataset.dem===mode))}
+document.querySelectorAll("[data-dem]").forEach(b=>b.onclick=()=>gymSetDemMode(b.dataset.dem));
+// 2) Minimap tap-to-jump (mapping matches engine minimap: X0=-2750,Z0=-3550,K=.052, 240x360)
+const gymMapEl=document.getElementById("map");
+if(gymMapEl){gymMapEl.style.cursor="pointer";gymMapEl.title="Tap to jump";
+ gymMapEl.addEventListener("pointerdown",e=>{e.stopPropagation();
+  const r=gymMapEl.getBoundingClientRect();
+  const px=(e.clientX-r.left)/r.width*240,py=(e.clientY-r.top)/r.height*360;
+  const wx=px/.052-2750,wz=py/.052-3550;
+  if(GYM.runner){runner.x=wx;runner.z=wz;runner.vy=0}
+  gx=wx;gz=wz;if(gd>1400)gd=900;clampG();tick=0;
+  window.__gymMapJump=[Math.round(wx),Math.round(wz)]})}
+// 3) Ground-level runner + 5) ragdoll (toggle, never default)
+const runner={x:1262,z:-98,y:0,vy:0,dir:Math.PI,speed:0,ground:true,trip:0,phase:0};
+const runnerGrp=new THREE.Group();runnerGrp.visible=false;scene.add(runnerGrp);
+const rMat=new THREE.MeshLambertMaterial({color:0xd8542e});
+const rDark=new THREE.MeshLambertMaterial({color:0x2b3440});
+const rBody=new THREE.Mesh(new THREE.CylinderGeometry(.32,.42,1.05,10),rMat);rBody.position.y=1.15;runnerGrp.add(rBody);
+const rHead=new THREE.Mesh(new THREE.SphereGeometry(.30,14,12),new THREE.MeshLambertMaterial({color:0xe8b98a}));rHead.position.y=1.95;runnerGrp.add(rHead);
+function limb(mat,len,r){const g=new THREE.Group();const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r*.8,len,8),mat);m.position.y=-len/2;g.add(m);return g}
+const rArmL=limb(rMat,.85,.11),rArmR=limb(rMat,.85,.11),rLegL=limb(rDark,.95,.14),rLegR=limb(rDark,.95,.14);
+rArmL.position.set(-.48,1.55,0);rArmR.position.set(.48,1.55,0);
+rLegL.position.set(-.20,.72,0);rLegR.position.set(.20,.72,0);
+runnerGrp.add(rArmL,rArmR,rLegL,rLegR);
+// verlet ragdoll points: head, chest, hips, handL, handR, footL, footR
+const rag={pts:[],sticks:[[0,1,.55],[1,2,.6],[1,3,.85],[1,4,.85],[2,5,.95],[2,6,.95]],active:0,
+ line:null,spheres:[]};
+(function(){const g=new THREE.BufferGeometry();
+ g.setAttribute("position",new THREE.Float32BufferAttribute(new Float32Array(rag.sticks.length*6),3));
+ rag.line=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0xd8542e}));
+ rag.line.visible=false;rag.line.frustumCulled=false;scene.add(rag.line);
+ for(let i=0;i<7;i++){const s=new THREE.Mesh(new THREE.SphereGeometry(i<3?.26:.16,10,8),i<3?rMat:rDark);
+  s.visible=false;scene.add(s);rag.spheres.push(s)}})();
+function ragStart(){rag.active=1.6;const{x,z,dir}=runner,y=runner.y;
+ const f=[Math.sin(dir),Math.cos(dir)],r=[Math.cos(dir),-Math.sin(dir)];
+ const P=(side,up,fwd)=>({p:[x+r[0]*side+f[0]*fwd,y+up,z+r[1]*side+f[1]*fwd],o:null});
+ rag.pts=[P(0,1.95,.3),P(0,1.45,.15),P(0,.85,0),P(-.6,1,.4),P(.6,1,.4),P(-.25,.1,-.3),P(.25,.1,-.3)];
+ for(const q of rag.pts)q.o=[q.p[0]-f[0]*.12,q.p[1]+.02,q.p[2]-f[1]*.12];
+ rag.line.visible=true;rag.spheres.forEach(s=>s.visible=true);runnerGrp.visible=false}
+function ragStep(dt){if(rag.active<=0)return;rag.active-=dt;
+ for(const q of rag.pts){const vx=(q.p[0]-q.o[0])*.96,vy=(q.p[1]-q.o[1])*.96,vz=(q.p[2]-q.o[2])*.96;
+  q.o=q.p.slice();q.p[0]+=vx;q.p[1]+=vy-22*dt*dt;q.p[2]+=vz;
+  const gy=Math.max(0,height(q.p[0],q.p[2]))+.18;if(q.p[1]<gy)q.p[1]=gy}
+ for(let it=0;it<3;it++)for(const[a,b,len]of rag.sticks){
+  const A=rag.pts[a].p,B=rag.pts[b].p;
+  let dx=B[0]-A[0],dy=B[1]-A[1],dz=B[2]-A[2];const d=Math.hypot(dx,dy,dz)||1,diff=(d-len)/d/2;
+  dx*=diff;dy*=diff;dz*=diff;
+  A[0]+=dx;A[1]+=dy;A[2]+=dz;B[0]-=dx;B[1]-=dy;B[2]-=dz}
+ const pos=rag.line.geometry.attributes.position;
+ rag.sticks.forEach(([a,b],i)=>{pos.setXYZ(i*2,...rag.pts[a].p);pos.setXYZ(i*2+1,...rag.pts[b].p)});
+ pos.needsUpdate=true;
+ rag.spheres.forEach((s,i)=>s.position.set(...rag.pts[i].p));
+ runner.x=rag.pts[2].p[0];runner.z=rag.pts[2].p[2];runner.y=Math.max(0,height(runner.x,runner.z));
+ if(rag.active<=0){rag.line.visible=false;rag.spheres.forEach(s=>s.visible=false);
+  if(GYM.runner)runnerGrp.visible=true}}
+// runner controls: joystick + jump (touch), WASD/arrows + Shift sprint + Space jump
+const joy={x:0,y:0,on:false};
+const joyEl=document.getElementById("gymJoy"),joyKnob=document.getElementById("gymJoyKnob"),jumpEl=document.getElementById("gymJump");
+if(joyEl){const setJoy=e=>{const r=joyEl.getBoundingClientRect();
+   let dx=(e.clientX-(r.left+r.width/2))/(r.width/2),dy=(e.clientY-(r.top+r.height/2))/(r.height/2);
+   const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}joy.x=dx;joy.y=dy;
+   joyKnob.style.transform=`translate(${dx*30}px,${dy*30}px)`};
+ joyEl.addEventListener("pointerdown",e=>{joy.on=true;joyEl.setPointerCapture(e.pointerId);setJoy(e);e.stopPropagation()});
+ joyEl.addEventListener("pointermove",e=>{if(joy.on)setJoy(e)});
+ const end=()=>{joy.on=false;joy.x=joy.y=0;joyKnob.style.transform=""};
+ joyEl.addEventListener("pointerup",end);joyEl.addEventListener("pointercancel",end)}
+function runnerJump(){if(GYM.runner&&runner.ground&&rag.active<=0){runner.vy=7.5;runner.ground=false}}
+if(jumpEl)jumpEl.addEventListener("pointerdown",e=>{e.stopPropagation();runnerJump()});
+addEventListener("keydown",e=>{if(GYM.runner&&e.code==="Space"){runnerJump();e.preventDefault()}});
+function gymSetRunner(on){GYM.runner=on;runnerGrp.visible=on&&rag.active<=0;
+ if(joyEl)joyEl.style.display=on?"block":"none";
+ if(jumpEl)jumpEl.style.display=on?"block":"none";
+ if(on){runner.x=gx;runner.z=gz;runner.y=Math.max(0,height(runner.x,runner.z));runner.vy=0;
+  gd=30;gpit=.38;clampG();tick=0}
+ window.__gymRunner=on}
+let gymLastT=performance.now();
+setInterval(()=>{const now=performance.now();let dt=Math.min(.05,(now-gymLastT)/1000);gymLastT=now;
+ if(!GYM.runner)return;
+ if(rag.active>0){ragStep(dt);gx=runner.x;gz=runner.z;gd=30;tick=0;return}
+ let mx=joy.x,mz=-joy.y;
+ const f=[Math.sin(gyaw),Math.cos(gyaw)],r=[Math.cos(gyaw),-Math.sin(gyaw)];
+ let ix=0,iz=0;
+ if(gymKeys.has("w")||gymKeys.has("arrowup"))iz+=1;
+ if(gymKeys.has("s")||gymKeys.has("arrowdown"))iz-=1;
+ if(gymKeys.has("d")||gymKeys.has("arrowright"))ix+=1;
+ if(gymKeys.has("a")||gymKeys.has("arrowleft"))ix-=1;
+ if(ix||iz){mx=ix;mz=iz}
+ const mag=Math.hypot(mx,mz);
+ const sprint=gymKeys.has("shift")||mag>.92;
+ const target=mag>.08?(sprint?11:5.5)*Math.min(1,mag):0;
+ runner.speed+=(target-runner.speed)*Math.min(1,dt*8);
+ if(mag>.08){const wx=(f[0]*mz+r[0]*mx)/mag,wz=(f[1]*mz+r[1]*mx)/mag;
+  runner.dir=Math.atan2(wx,wz);
+  const nx2=runner.x+wx*runner.speed*dt,nz2=runner.z+wz*runner.speed*dt;
+  const slope=(height(nx2,nz2)-height(runner.x,runner.z))/Math.max(1,runner.speed*dt);
+  runner.x=nx2;runner.z=nz2;
+  if(GYM.ragdoll&&runner.ground&&runner.speed>8&&slope<-1.1)ragStart()}
+ const gy=Math.max(0,height(runner.x,runner.z));
+ if(!runner.ground||runner.y>gy+.05){runner.vy-=22*dt;runner.y+=runner.vy*dt;
+  if(runner.y<=gy){if(GYM.ragdoll&&runner.vy<-11)ragStart();runner.y=gy;runner.vy=0;runner.ground=true}}
+ else{runner.y=gy;runner.ground=true}
+ runner.phase+=dt*(2+runner.speed*1.6);
+ const sw=Math.sin(runner.phase)*Math.min(1,runner.speed/6)*.75;
+ rLegL.rotation.x=sw;rLegR.rotation.x=-sw;rArmL.rotation.x=-sw*.8;rArmR.rotation.x=sw*.8;
+ runnerGrp.position.set(runner.x,runner.y,runner.z);
+ runnerGrp.rotation.y=runner.dir;
+ gx=runner.x;gz=runner.z;gd=30;tick=0;
+ window.__gymRunnerPos=[Math.round(runner.x),Math.round(runner.z),Math.round(runner.y)]},33);
+// 4) Level designer foliage (separate authored layer, autosave, JSON export/import)
+const SPECIES=[["niu","Niu (coconut)",0x4d7c3a,"palm"],["hala","Hala",0x5d8a44,"palm"],
+ ["koa","Koa",0x3f6b35,"canopy"],["kukui","Kukui",0x6b9a4a,"canopy"],
+ ["ohia","ʻŌhiʻa",0x466f3d,"canopy"],["hau","Hau",0x7aa653,"shrub"],
+ ["ti","Tī",0x8fae4e,"shrub"],["fern","Fern",0x4e7d46,"fern"],["grass","Grass",0xa9b45e,"grass"]];
+const designer={tool:"place",species:"koa",brush:40,plants:[],undo:[]};
+const designerGrp=new THREE.Group();scene.add(designerGrp);
+const trunkMat=new THREE.MeshLambertMaterial({color:0x6b4a33});
+function makePlant(sp,x,z,sc){const def=SPECIES.find(s=>s[0]===sp)||SPECIES[2];
+ const g=new THREE.Group();const y=Math.max(0,height(x,z));g.position.set(x,y,z);
+ const mat=new THREE.MeshLambertMaterial({color:def[2]});
+ const trunkH=def[3]==="palm"?7:def[3]==="canopy"?4.5:def[3]==="shrub"?1.2:.3;
+ if(trunkH>.5){const t=new THREE.Mesh(new THREE.CylinderGeometry(.14,.22,trunkH,7),trunkMat);
+  t.position.y=trunkH/2;if(def[3]==="palm")t.rotation.z=.12;g.add(t)}
+ if(def[3]==="palm"){for(let i=0;i<7;i++){const fr=new THREE.Mesh(new THREE.ConeGeometry(.5,4.2,5),mat);
+   const a=i/7*Math.PI*2;fr.position.set(Math.cos(a)*1.6,trunkH+.4,Math.sin(a)*1.6);
+   fr.rotation.set(Math.sin(a)*1.15,0,-Math.cos(a)*1.15);g.add(fr)}}
+ else if(def[3]==="canopy"){const c=new THREE.Mesh(new THREE.SphereGeometry(2.6,10,8),mat);
+  c.position.y=trunkH+1.8;c.scale.y=.72;g.add(c);
+  const c2=new THREE.Mesh(new THREE.SphereGeometry(1.7,9,7),mat);
+  c2.position.set(1.5,trunkH+1.1,.6);c2.scale.y=.7;g.add(c2)}
+ else if(def[3]==="shrub"){const c=new THREE.Mesh(new THREE.SphereGeometry(1.5,9,7),mat);
+  c.position.y=1.3;c.scale.y=.75;g.add(c)}
+ else if(def[3]==="fern"){for(let i=0;i<6;i++){const fr=new THREE.Mesh(new THREE.ConeGeometry(.45,2.2,5),mat);
+   const a=i/6*Math.PI*2;fr.position.set(Math.cos(a)*.7,.8,Math.sin(a)*.7);
+   fr.rotation.set(Math.sin(a)*.9,0,-Math.cos(a)*.9);g.add(fr)}}
+ else{for(let i=0;i<5;i++){const bl=new THREE.Mesh(new THREE.ConeGeometry(.16,1.5,5),mat);
+   bl.position.set((Math.random()-.5)*1.2,.7,(Math.random()-.5)*1.2);
+   bl.rotation.z=(Math.random()-.5)*.5;g.add(bl)}}
+ g.scale.setScalar(sc||1);g.rotation.y=Math.random()*Math.PI*2;
+ g.userData.plant={sp,x:Math.round(x),z:Math.round(z),sc:+(sc||1).toFixed(2)};
+ designerGrp.add(g);designer.plants.push(g);return g}
+function designerSave(){try{localStorage.setItem("kdlp-gym-designer",
+ JSON.stringify(designer.plants.map(p=>p.userData.plant)))}catch(e){}
+ const el=document.getElementById("gymDesignCount");
+ if(el)el.textContent=designer.plants.length+" authored plants";
+ window.__gymDesignCount=designer.plants.length}
+function designerLoad(list){for(const p of designer.plants)designerGrp.remove(p);
+ designer.plants=[];for(const q of list||[])if(q&&isFinite(q.x)&&isFinite(q.z))makePlant(q.sp,q.x,q.z,q.sc);
+ designerSave()}
+try{const saved=JSON.parse(localStorage.getItem("kdlp-gym-designer")||"[]");
+ if(Array.isArray(saved)&&saved.length)designerLoad(saved);else designerSave()}catch(e){designerSave()}
+function designerAct(x,z){designer.undo.push(designer.plants.map(p=>p.userData.plant));
+ if(designer.undo.length>30)designer.undo.shift();
+ if(designer.tool==="place")makePlant(designer.species,x,z,.85+Math.random()*.5);
+ else if(designer.tool==="scatter"){const n=Math.max(3,Math.round(designer.brush/6));
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,d=Math.sqrt(Math.random())*designer.brush;
+   const px=x+Math.cos(a)*d,pz=z+Math.sin(a)*d;
+   if(height(px,pz)>0)makePlant(designer.species,px,pz,.7+Math.random()*.7)}}
+ else if(designer.tool==="erase"){const keep=[];
+  for(const p of designer.plants){if(Math.hypot(p.position.x-x,p.position.z-z)<=designer.brush)designerGrp.remove(p);
+   else keep.push(p)}designer.plants=keep}
+ designerSave()}
+// click (not drag) on terrain plants/erases while designer on
+let gymDownAt=null;
+ren.domElement.addEventListener("pointerdown",e=>{gymDownAt=[e.clientX,e.clientY,performance.now()]});
+ren.domElement.addEventListener("pointerup",e=>{if(!GYM.designer||!gymDownAt)return;
+ const moved=Math.hypot(e.clientX-gymDownAt[0],e.clientY-gymDownAt[1]);
+ gymDownAt=null;if(moved>7)return;
+ const nd=new THREE.Vector2(e.clientX/innerWidth*2-1,-(e.clientY/innerHeight)*2+1);
+ const rc=new THREE.Raycaster();rc.setFromCamera(nd,cam);
+ const hit=rc.intersectObject(terrain)[0];
+ if(hit)designerAct(hit.point.x,hit.point.z)});
+// designer UI wiring
+const designPanel=document.getElementById("gymDesign");
+document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>{designer.tool=b.dataset.tool;
+ document.querySelectorAll("[data-tool]").forEach(x=>x.classList.toggle("on",x===b))});
+const spSel=document.getElementById("gymSpecies");
+if(spSel){for(const[code,name]of SPECIES){const o=document.createElement("option");
+  o.value=code;o.textContent=name;spSel.append(o)}
+ spSel.value=designer.species;spSel.onchange=()=>designer.species=spSel.value}
+const brushEl=document.getElementById("gymBrush");
+if(brushEl)brushEl.oninput=()=>{designer.brush=+brushEl.value;
+ document.getElementById("gymBrushV").textContent=designer.brush+" m"};
+const dBtn=(id,fn)=>{const el=document.getElementById(id);if(el)el.onclick=fn};
+dBtn("gymDesignUndo",()=>{const prev=designer.undo.pop();if(prev)designerLoad(prev)});
+dBtn("gymDesignSeed",()=>{designer.undo.push(designer.plants.map(p=>p.userData.plant));
+ for(let i=0;i<40;i++){const a=Math.random()*Math.PI*2,d=Math.sqrt(Math.random())*180;
+  const px=gx+Math.cos(a)*d,pz=gz+Math.sin(a)*d;
+  if(height(px,pz)>0)makePlant(SPECIES[Math.random()*SPECIES.length|0][0],px,pz,.7+Math.random()*.7)}
+ designerSave()});
+dBtn("gymDesignClear",()=>{designer.undo.push(designer.plants.map(p=>p.userData.plant));designerLoad([])});
+dBtn("gymDesignExport",()=>{const blob=new Blob([JSON.stringify(
+ designer.plants.map(p=>p.userData.plant),null,1)],{type:"application/json"});
+ const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+ a.download="kdlp-gym-designer.json";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)});
+const impEl=document.getElementById("gymDesignImport");
+if(impEl)impEl.onchange=async()=>{const f=impEl.files[0];if(!f)return;
+ try{designer.undo.push(designer.plants.map(p=>p.userData.plant));
+  designerLoad(JSON.parse(await f.text()))}catch(e){console.warn("designer import",e)}
+ impEl.value=""};
+// port toggles
+document.querySelectorAll("input[data-x]").forEach(inp=>inp.onchange=()=>{
+ const k=inp.dataset.x;
+ if(k==="runner")gymSetRunner(inp.checked);
+ else if(k==="ragdoll"){GYM.ragdoll=inp.checked;window.__gymRagdoll=inp.checked}
+ else if(k==="designer"){GYM.designer=inp.checked;
+  if(designPanel)designPanel.hidden=!inp.checked;window.__gymDesigner=inp.checked}});
+gymSetDemMode("solid");
 
 })();
 </script>
