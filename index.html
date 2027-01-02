@@ -112,6 +112,7 @@ canvas{display:block}
  <div class="row"><button data-dem="grid">Grid</button><button data-dem="solid">Solid</button><button data-dem="both">Both</button></div>
  <h4>GROUND + DESIGN</h4>
  <label><input type="checkbox" data-x="runner">Ground runner</label>
+ <label><input type="checkbox" data-x="mud" checked>Wet mud (deformable)</label>
  <label><input type="checkbox" data-x="ragdoll">Ragdoll trips</label>
  <label><input type="checkbox" data-x="designer">Level designer</label>
  <div id="gymDesign" hidden>
@@ -2855,6 +2856,142 @@ function ragStep(dt){if(rag.active<=0)return;rag.active-=dt;
  runner.x=rag.pts[2].p[0];runner.z=rag.pts[2].p[2];runner.y=Math.max(0,height(runner.x,runner.z));
  if(rag.active<=0){rag.line.visible=false;rag.spheres.forEach(s=>s.visible=false);
   if(GYM.runner)runnerGrp.visible=true}}
+// ---- GroundsJS-style deformable wet mud: ruts + displaced ridges, puddles, drag + spray ----
+// Wet patches sit on low flat valley floor; each is a hi-res conforming mesh whose vertices
+// deform under feet/wheels (rut down, ridge up beside it), darken as wetness rises, and
+// slowly slump back. Puddles are glossy discs; speed is dragged and spray thrown in mud.
+GYM.mud=true;
+const mudGrp=new THREE.Group();scene.add(mudGrp);
+const mudPatches=[],mudPuddles=[];
+function mudPlace(ax,az){let best=null,bs=1e9;
+ for(let dx=-240;dx<=240;dx+=20)for(let dz=-240;dz<=240;dz+=20){const x=ax+dx,z=az+dz;
+  if(!inBnd(x,z))continue;const h=height(x,z);if(h<1.2||h>26)continue;
+  const sl=Math.abs(height(x+14,z)-h)+Math.abs(height(x,z+14)-h);
+  const sc=sl*3+h*.35+Math.hypot(dx,dz)*.012;if(sc<bs){bs=sc;best=[x,z]}}
+ return best}
+function mudPatch(ax,az,r,wet){const at=mudPlace(ax,az);if(!at)return;
+ const[cx,cz]=at,N=112,geo=new THREE.PlaneGeometry(r*2,r*2,N,N).rotateX(-Math.PI/2);
+ const p=geo.attributes.position,n=p.count,baseY=new Float32Array(n),disp=new Float32Array(n),
+  wetA=new Float32Array(n),col=new Float32Array(n*3),baseCol=new Float32Array(n*3);
+ const cDry=[.42,.34,.22],cWet=[.20,.14,.09],cEdge=[.36,.40,.24];
+ for(let i=0;i<n;i++){const lx=p.getX(i),lz=p.getZ(i),x=cx+lx,z=cz+lz,d=Math.hypot(lx,lz)/r;
+  const h=Math.max(0,height(x,z)),feather=Math.max(0,(d-.80)/.20);
+  baseY[i]=h+.07-feather*feather*1.6-(h<.6?2:0);p.setXYZ(i,x,baseY[i],z);
+  const w=Math.max(0,Math.min(1,wet*(1-d*d)+.18*Math.sin(x*.11)*Math.sin(z*.09)));
+  wetA[i]=w;const nz=.9+.2*((Math.sin(x*12.9898+z*78.233)*43758.5453)%1+1)%1/1;
+  let c=[0,1,2].map(k=>(cDry[k]+(cWet[k]-cDry[k])*w)*nz);
+  if(d>.78)c=c.map((v,k)=>v+(cEdge[k]-v)*Math.min(1,(d-.78)/.22));
+  baseCol.set(c,i*3);col.set(c,i*3)}
+ geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+ geo.computeVertexNormals();
+ const mesh=new THREE.Mesh(geo,new THREE.MeshPhongMaterial({vertexColors:true,shininess:55,
+  specular:new THREE.Color(0x8fb6c9)}));
+ mesh.frustumCulled=false;mudGrp.add(mesh);
+ const patch={cx,cz,r,wet,geo,baseY,disp,wetA,baseCol,dirty:0,normT:0};
+ mudPatches.push(patch);
+ // glossy reflective puddles in the wettest low spots
+ for(let k=0;k<5;k++){const a=k*2.4+cx*.01,dd=r*(.18+.16*k),px=cx+Math.cos(a)*dd,pz=cz+Math.sin(a)*dd;
+  const ph=height(px,pz);if(ph<.8)continue;
+  const pud=new THREE.Mesh(new THREE.CircleGeometry(1,26).rotateX(-Math.PI/2),
+   new THREE.MeshPhongMaterial({color:0x5f8296,transparent:true,opacity:.78,shininess:180,
+    specular:new THREE.Color(0xffffff),depthWrite:false}));
+  pud.position.set(px,ph+.13,pz);pud.scale.set(3.2+k*1.1,1,2.1+k*.7);pud.rotation.y=a;
+  pud.renderOrder=2;pud.userData.ripple=0;mudGrp.add(pud);mudPuddles.push(pud)}
+ return patch}
+mudPatch(1200,-30,38,.95);mudPatch(300,-1650,42,.9);mudPatch(560,1620,36,.85);
+mudPatch(1300,1120,40,.92);mudPatch(-60,-880,40,.8);
+function mudWetAt(x,z){let w=0;for(const q of mudPatches){const d=Math.hypot(x-q.cx,z-q.cz)/q.r;
+ if(d<1)w=Math.max(w,q.wet*(1-d*d))}return w}
+function mudDrag(x,z){if(!GYM.mud)return 1;const w=mudWetAt(x,z);
+ let pud=0;for(const p of mudPuddles){const dx=(x-p.position.x)/p.scale.x,dz=(z-p.position.z)/p.scale.z;
+  if(dx*dx+dz*dz<1)pud=1}
+ return 1-.42*w-.18*pud}
+// stamp one contact (foot/wheel) moving along (dx,dz): rut sinks, displaced mud ridges up beside it
+function mudStamp(cx,cz,dx,dz,width,depth){if(!GYM.mud)return 0;let touched=0;
+ const il=1/(Math.hypot(dx,dz)||1);dx*=il;dz*=il;const px=-dz,pz=dx,reach=width*2.6;
+ for(const q of mudPatches){if(Math.hypot(cx-q.cx,cz-q.cz)>q.r+reach)continue;
+  const p=q.geo.attributes.position,col=q.geo.attributes.color;
+  for(let i=0;i<p.count;i++){const vx=p.getX(i)-cx,vz=p.getZ(i)-cz;
+   if(Math.abs(vx)>reach||Math.abs(vz)>reach)continue;
+   const along=vx*dx+vz*dz,side=vx*px+vz*pz;
+   if(Math.abs(along)>reach)continue;
+   const gA=Math.exp(-(along*along)/(width*width*2.2));
+   const rut=Math.exp(-(side*side)/(width*width*.55));
+   const ridge=Math.exp(-Math.pow(Math.abs(side)-width*.95,2)/(width*width*.30));
+   const amt=depth*gA*(.35+.65*q.wetA[i]);
+   q.disp[i]=Math.max(-.55,Math.min(.42,q.disp[i]-amt*rut+amt*.62*ridge));
+   q.wetA[i]=Math.min(1,q.wetA[i]+amt*1.4*rut);
+   p.setY(i,q.baseY[i]+q.disp[i]);
+   const dk=Math.min(1,amt*2.2*rut),lt=Math.min(1,amt*1.1*ridge);
+   for(let k=0;k<3;k++){const wetC=[.15,.105,.07][k];
+    col.setXYZ(i,col.getX(i)+(wetC-col.getX(i))*dk+(.05*lt),
+     col.getY(i)+(wetC-col.getY(i))*dk+(.04*lt),col.getZ(i)+(wetC-col.getZ(i))*dk+(.025*lt))}
+   touched++}
+  p.needsUpdate=true;col.needsUpdate=true;q.dirty=1}
+ return touched}
+// spray pool (mud + puddle splash)
+const mudSprayN=700,mudSprayPos=new Float32Array(mudSprayN*3),mudSprayCol=new Float32Array(mudSprayN*3),
+ mudSprayVel=new Float32Array(mudSprayN*3),mudSprayLife=new Float32Array(mudSprayN);let mudSprayI=0;
+for(let i=0;i<mudSprayN;i++)mudSprayPos[i*3+1]=-50;
+const mudSprayGeo=new THREE.BufferGeometry();
+mudSprayGeo.setAttribute("position",new THREE.BufferAttribute(mudSprayPos,3));
+mudSprayGeo.setAttribute("color",new THREE.BufferAttribute(mudSprayCol,3));
+const mudSpray=new THREE.Points(mudSprayGeo,new THREE.PointsMaterial({size:.34,vertexColors:true,
+ transparent:true,opacity:.9,depthWrite:false}));
+mudSpray.frustumCulled=false;mudGrp.add(mudSpray);
+function mudSplash(x,y,z,dx,dz,speed,wet,puddle){if(!GYM.mud)return;
+ const n=Math.min(26,Math.round((2+speed*1.6)*wet*(puddle?1.8:1)));
+ for(let k=0;k<n;k++){const i=mudSprayI;mudSprayI=(mudSprayI+1)%mudSprayN;
+  mudSprayPos.set([x+(Math.random()-.5)*.5,y+.12,z+(Math.random()-.5)*.5],i*3);
+  const back=.25+Math.random()*.55,side=(Math.random()-.5)*1.6;
+  mudSprayVel.set([(-dx*back-dz*side)*speed*.32,1.2+Math.random()*speed*.30,
+   (-dz*back+dx*side)*speed*.32],i*3);
+  const c=puddle&&Math.random()<.6?[.62,.76,.84]:[.30,.21,.13];
+  mudSprayCol.set(c,i*3);mudSprayLife[i]=.45+Math.random()*.4}
+ for(const p of mudPuddles)if(Math.hypot(x-p.position.x,z-p.position.z)<p.scale.x)p.userData.ripple=1}
+// pre-stamped twin wheel ruts curving through each patch so displacement reads at a glance
+for(const q of mudPatches){for(let s=-1;s<=1;s+=.04){const x=q.cx+s*q.r*.92,
+   z=q.cz+Math.sin(s*2.1+q.cx)*q.r*.28,dz2=Math.cos(s*2.1+q.cx)*q.r*.28*2.1/q.r;
+  for(const off of[-1.05,1.05])mudStamp(x-dz2*off*.4,z+off,1,dz2,.62,.13)}}
+// runner feet: alternate stamps + spray, drag applied in the runner speed target
+let mudLastFoot=null,mudFootSide=1;
+function mudStep(dt){ // spray physics + puddle ripple + slow slump/recovery
+ for(let i=0;i<mudSprayN;i++){if(mudSprayLife[i]<=0)continue;mudSprayLife[i]-=dt;
+  mudSprayVel[i*3+1]-=9.8*dt;
+  mudSprayPos[i*3]+=mudSprayVel[i*3]*dt;mudSprayPos[i*3+1]+=mudSprayVel[i*3+1]*dt;
+  mudSprayPos[i*3+2]+=mudSprayVel[i*3+2]*dt;
+  if(mudSprayLife[i]<=0)mudSprayPos[i*3+1]=-50}
+ mudSprayGeo.attributes.position.needsUpdate=true;
+ mudSprayGeo.attributes.color.needsUpdate=true;
+ for(const p of mudPuddles){if(p.userData.ripple>0){p.userData.ripple=Math.max(0,p.userData.ripple-dt*1.6);
+  const s=1+Math.sin(p.userData.ripple*14)*.035*p.userData.ripple;
+  p.material.opacity=.78+.16*p.userData.ripple;p.scale.y=s}}
+ if(GYM.runner&&runner.ground&&runner.speed>.6){const w=mudWetAt(runner.x,runner.z);
+  if(w>.12){if(!mudLastFoot||Math.hypot(runner.x-mudLastFoot[0],runner.z-mudLastFoot[1])>.55){
+   mudFootSide*=-1;const fx=Math.sin(runner.dir),fz=Math.cos(runner.dir);
+   const sx=runner.x+fz*.22*mudFootSide,sz=runner.z-fx*.22*mudFootSide;
+   mudStamp(sx,sz,fx,fz,.48,.10+.10*w);
+   mudSplash(sx,runner.y,sz,fx,fz,runner.speed,w,mudDrag(runner.x,runner.z)<.62);
+   mudLastFoot=[runner.x,runner.z]}}}}
+setInterval(()=>{for(const q of mudPatches){if(q.dirty&&performance.now()-q.normT>140){
+  q.geo.computeVertexNormals();q.normT=performance.now();q.dirty=0}}
+ // mud slumps back slowly; ruts refill toward level over minutes
+ for(const q of mudPatches){let any=false;const p=q.geo.attributes.position;
+  for(let i=0;i<q.disp.length;i++)if(Math.abs(q.disp[i])>.004){q.disp[i]*=.997;
+   p.setY(i,q.baseY[i]+q.disp[i]);any=true}
+  if(any){p.needsUpdate=true;q.dirty=1}}
+ // vehicle/horse wheels if the ride is ever shown again: stamp, spray, drag
+ if(car.visible&&Math.abs(v)>1){const w=mudWetAt(x,z);
+  if(w>.1){const fx=Math.sin(dir),fz=Math.cos(dir);
+   for(const[lx,lz]of[[-1.93,1.96],[1.93,1.96],[-1.93,-1.96],[1.93,-1.96]])
+    mudStamp(x+fz*lx+fx*lz,z-fx*lx+fz*lz,fx,fz,.62,.05+.09*w*Math.min(1,Math.abs(v)/16));
+   mudSplash(x,Math.max(0,height(x,z)),z,fx,fz,Math.abs(v)*.45,w,false);
+   v*=1-.30*w*.1}}},100);
+window.__mud={patches:mudPatches.map(q=>[Math.round(q.cx),Math.round(q.cz),q.r]),
+ puddles:mudPuddles.length,wetAt:mudWetAt,drag:mudDrag,stamp:mudStamp,
+ maxDisp:()=>Math.max(...mudPatches.map(q=>Math.max(...q.disp.map(Math.abs)))),
+ view:(i=0)=>{const q=mudPatches[i];if(!q)return null;gx=q.cx;gz=q.cz;gd=95;gpit=.42;gyaw=Math.PI;
+  clampG();tick=0;return[q.cx,q.cz]}};
 // runner controls: joystick + jump (touch), WASD/arrows + Shift sprint + Space jump
 const joy={x:0,y:0,on:false};
 const joyEl=document.getElementById("gymJoy"),joyKnob=document.getElementById("gymJoyKnob"),jumpEl=document.getElementById("gymJump");
@@ -2889,7 +3026,7 @@ setInterval(()=>{const now=performance.now();let dt=Math.min(.05,(now-gymLastT)/
  if(ix||iz){mx=ix;mz=iz}
  const mag=Math.hypot(mx,mz);
  const sprint=gymKeys.has("shift")||mag>.92;
- const target=mag>.08?(sprint?11:5.5)*Math.min(1,mag):0;
+ const target=(mag>.08?(sprint?11:5.5)*Math.min(1,mag):0)*mudDrag(runner.x,runner.z);
  runner.speed+=(target-runner.speed)*Math.min(1,dt*8);
  if(mag>.08){const wx=(f[0]*mz+r[0]*mx)/mag,wz=(f[1]*mz+r[1]*mx)/mag;
   runner.dir=Math.atan2(wx,wz);
@@ -2905,7 +3042,7 @@ setInterval(()=>{const now=performance.now();let dt=Math.min(.05,(now-gymLastT)/
  const sw=Math.sin(runner.phase)*Math.min(1,runner.speed/6)*.75;
  rLegL.rotation.x=sw;rLegR.rotation.x=-sw;rArmL.rotation.x=-sw*.8;rArmR.rotation.x=sw*.8;
  runnerGrp.position.set(runner.x,runner.y,runner.z);
- runnerGrp.rotation.y=runner.dir;
+ runnerGrp.rotation.y=runner.dir;mudStep(dt);
  gx=runner.x;gz=runner.z;gd=30;tick=0;
  window.__gymRunnerPos=[Math.round(runner.x),Math.round(runner.z),Math.round(runner.y)]},33);
 // 4) Level designer foliage (separate authored layer, autosave, JSON export/import)
@@ -3003,6 +3140,7 @@ if(impEl)impEl.onchange=async()=>{const f=impEl.files[0];if(!f)return;
 document.querySelectorAll("input[data-x]").forEach(inp=>inp.onchange=()=>{
  const k=inp.dataset.x;
  if(k==="runner")gymSetRunner(inp.checked);
+ else if(k==="mud"){GYM.mud=inp.checked;mudGrp.visible=inp.checked;window.__mudOn=inp.checked}
  else if(k==="ragdoll"){GYM.ragdoll=inp.checked;window.__gymRagdoll=inp.checked}
  else if(k==="designer"){GYM.designer=inp.checked;
   if(designPanel)designPanel.hidden=!inp.checked;window.__gymDesigner=inp.checked}});
