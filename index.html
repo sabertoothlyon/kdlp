@@ -100,7 +100,7 @@ canvas{display:block}
  <label><input type="checkbox" data-p="wireframe">Wireframe overlay</label>
  <label><input type="checkbox" data-p="contours">Contour lines (50 m)</label>
  <label><input type="checkbox" data-p="grid">Grid + scale ruler</label>
- <label><input type="checkbox" data-p="stats">Performance stats</label>
+ <label><input type="checkbox" data-p="stats">Performance + LOD stats</label>
  <label class="sl">Height exaggeration <span id="gymExV">1.0×</span>
   <input type="range" id="gymEx" min="0.5" max="2.5" step="0.1" value="1"></label>
  <label class="sl">Time of day <span id="gymTimeV">11:30</span>
@@ -1210,9 +1210,23 @@ function lod(x,z,reach=Q1.high?430:270,far=3000){const want=[];
   if(c.near){c.near.visible=near;if(d>1100){scene.remove(c.near);c.near.children.forEach(m=>m.dispose());c.near=null}}}
  want.sort((a,b)=>a[0]-b[0]);
  for(const[,c]of want.slice(0,3)){c.near=new THREE.Group();const by={};for(const p of c.list)(by[p[0]]??=[]).push(p);for(const sp in by){const im=new THREE.InstancedMesh(geos[sp],pmat,by[sp].length);by[sp].forEach(([,x,y,z,sc,r],i)=>{put(im,i,x,y,z,sc,r);im.setColorAt(i,biomeTint(C.setScalar(vegSeed===DEFSEED?1:.9+hash01(+sp,vegSeed,5)*.2),x,z,y,cover(x,z),.26))});im.computeBoundingSphere();c.near.add(im)}dressCell(c.near,by,c);scene.add(c.near)}
- for(const f of farChunks){const d=Math.hypot(f.userData.x-x,f.userData.z-z),r=f.userData.r||0;f.visible=d+r>200&&d-r<far}
- for(const f of rockChunks){const d=Math.hypot(f.userData.x-x,f.userData.z-z);f.visible=d-560<far}
- const gr=Q1.high?300:170;for(const f of grassChunks){const d=Math.hypot(f.userData.x-x,f.userData.z-z);f.visible=d-(f.userData.r||0)<gr&&(f.userData.lod?d>=150:d<150)}}
+ // quadtree LOD (PlanetSim-style): only squares near camera draw full density;
+ // far impostor/blob chunks thin by distance (hash-sorted instances = uniform),
+ // grass only at ground zoom, rocks cull far. Hysteresis via reach band above.
+ let qVis=0,qDraw=0,qTris=0;const zoom=(typeof gd!=="undefined"?gd:700);
+ for(const f of farChunks){const d=Math.hypot(f.userData.x-x,f.userData.z-z),r=f.userData.r||0;
+  f.visible=d+r>200&&d-r<far&&!(f.userData.blob&&zoom>1800);
+  if(f.visible){let frac=d<700?1:d<1500?.65:d<3000?.4:.22;if(zoom>2500)frac*=.5;
+   f.count=Math.max(1,Math.ceil(f.userData.n*frac*(Q1.high?1:.45)*(window.__pxFar??1)));
+   qVis++;qDraw++;qTris+=f.count*(f.userData.blob?20:2)}}
+ for(const f of rockChunks){const d=Math.hypot(f.userData.x-x,f.userData.z-z);f.visible=d-560<Math.min(far,2600);
+  if(f.visible){qVis++;qDraw++;qTris+=f.count*20}}
+ const gr=zoom>1200?0:zoom>600?(Q1.high?180:110):(Q1.high?300:170);
+ for(const f of grassChunks){const d=Math.hypot(f.userData.x-x,f.userData.z-z);
+  f.visible=gr>0&&d-(f.userData.r||0)<gr&&(f.userData.lod?d>=150:d<150);
+  if(f.visible){qVis++;qDraw++;qTris+=f.count*(f.userData.lod?4:7)}}
+ let nearCells=0;for(const c of cells.values())if(c.near&&c.near.visible){nearCells++;qDraw+=c.near.children.length}
+ window.__quadLod={vegChunksVisible:qVis,nearTreeCells:nearCells,drawEst:qDraw,trisEst:Math.round(qTris),zoom:Math.round(zoom),terrain:window.__terrLod||null}}
 // ---------- animals ----------
 const ANIMAL={cow:["#5a3a28",1],pied:["#f2efe6",1],sheep:["#e8e1d2",.6],pig:["#8d6a62",.55],hen:["#c8702e",.28]};
 {  const herdMat=new THREE.MeshLambertMaterial({flatShading:true,vertexColors:true});
@@ -1907,7 +1921,7 @@ function chunkGeo(i0,j0,i1,j1,step){const ii=[],jj=[];for(let i=i0;i<i1;i+=step)
  g.setAttribute("color",new THREE.BufferAttribute(C,3));g.setIndex(ix);g.computeVertexNormals();return g}
 for(let j0=0;j0<nz-1;j0+=CH)for(let i0=0;i0<nx-1;i0+=CH){
  const i1=Math.min(nx-1,i0+CH),j1=Math.min(nz-1,j0+CH);
- const meshes=[1,2,4].map(st=>{const m=new THREE.Mesh(chunkGeo(i0,j0,i1,j1,st),terrain.material);
+ const meshes=[1,2,4,8].map(st=>{const m=new THREE.Mesh(chunkGeo(i0,j0,i1,j1,st),terrain.material);
   m.receiveShadow=true;m.visible=false;m.userData.terrChunk=true;group.add(m);return m});
  chunks.push({cx:W+(i0+i1)/2*S,cz:N+(j0+j1)/2*S,meshes,cells:(i1-i0)*(j1-j0)})}
 terrain.visible=false; // original mesh kept for designer raycast (raycaster ignores visibility)
@@ -1940,16 +1954,20 @@ fetch("assets/dem5.b64").then(r=>r.text()).then(async t=>{
  const PH=new Uint8Array(await unz(t.trim())),n=PH.length/2;H5=new Int16Array(n);
  for(let i=0;i<n;i++){H5[i]=PH[i]|PH[n+i]<<8;if(i%NX5)H5[i]+=H5[i-1]}
  window.__dem5=true}).catch(e=>{window.__dem5=false;console.warn("dem5 load",e)});
-function updLod(){const cx=cam.position.x,cz=cam.position.z,cy=cam.position.y;let tris=0;
+function updLod(){const cx=cam.position.x,cz=cam.position.z,cy=cam.position.y;let tris=0;const lv=[0,0,0,0];
  for(const ch of chunks){const d=Math.hypot(ch.cx-cx,ch.cz-cz);
-  let lvl=d<1100?0:d<2500?1:2;if(cy>1700)lvl=2;else if(cy>850)lvl=Math.max(lvl,1);
+  // screen-space error: chunk angular size decides level; hysteresis stops popping
+  const err=780/Math.max(d,1)*(cy>850?.55:1);
+  let lvl=err>.72?0:err>.34?1:err>.16?2:3;
+  if(ch.lvl!==undefined&&Math.abs(lvl-ch.lvl)===1&&err>.62&&err<.82)lvl=ch.lvl;
+  ch.lvl=lvl;lv[lvl]++;
   ch.meshes.forEach((m,i)=>{m.visible=i===lvl;if(m.material!==terrain.material)m.material=terrain.material});
   tris+=ch.cells*2/(1<<lvl*2)}
  if(patch&&patch.material!==terrain.material)patch.material=terrain.material;
  if(H5&&cy<900){const sx=Math.round(cx/100)*100,sz=Math.round(cz/100)*100;
   if(Math.abs(sx-patchCx)>100||Math.abs(sz-patchCz)>100)buildPatch(sx,sz);
   if(patch)patch.visible=true;tris+=SEG*SEG*2}else if(patch)patch.visible=false;
- window.__terrLod={chunks:chunks.length,terrainTris:Math.round(tris)}}
+ window.__terrLod={chunks:chunks.length,terrainTris:Math.round(tris),levels:lv,patch:!!(patch&&patch.visible)}}
 updLod();setInterval(updLod,250);window.__terrLodReady=true})();
 
 function worldUV(g,div){const p=g.attributes.position,u=new Float32Array(p.count*2);for(let i=0;i<p.count;i++){u[i*2]=p.getX(i)/div;u[i*2+1]=p.getZ(i)/div}g.setAttribute("uv",new THREE.BufferAttribute(u,2))}
@@ -2288,7 +2306,7 @@ function oceanExit(){setAuto(false);sel.value="Movie Sites & Ranch";kind=rideFor
 // --- 1) FPS auto-quality tiers (tree/grass LOD + pixel ratio) ---
 const PX_TIERS=[{pr:1.5,far:1,grass:1},{pr:1.25,far:.8,grass:.7},{pr:1,far:.6,grass:.45},{pr:.85,far:.45,grass:.3}];
 let pxTier=Q1.high?0:2,pxFrames=0,pxTime=0,pxAge=0,pxGood=0;
-function pxApplyTier(){const t=PX_TIERS[pxTier];
+function pxApplyTier(){const t=PX_TIERS[pxTier];window.__pxFar=t.far;window.__pxGrass=t.grass;
  ren.setPixelRatio(Math.min(devicePixelRatio||1,t.pr));ren.setSize(innerWidth,innerHeight);
  for(const f of farChunks)f.count=Math.max(1,Math.ceil(f.userData.n*(Q1.high?1:.45)*t.far));
  for(const f of grassChunks)f.count=Math.max(1,Math.ceil(f.userData.n*(Q1.high?1:.32)*t.grass));}
@@ -2637,7 +2655,7 @@ let gymLastFrames=0;
 setInterval(()=>{const calls=ren.info.render.calls,tris=ren.info.render.triangles;
  const frames=Math.max(1,gymFramesTotal-gymLastFrames);gymLastFrames=gymFramesTotal;ren.info.reset();
  if(!GYM.stats)return;const el=document.getElementById("gymStats");
- el.textContent=`FPS        ${gymFps}\nDraw calls ${Math.round(calls/frames)}/frame\nTriangles  ${Math.round(tris/frames).toLocaleString()}/frame\nCam dist   ${Math.round(gd)} m`},1000);
+ const q=window.__quadLod||{},tl=window.__terrLod||{};el.textContent=`FPS        ${gymFps}\nDraw calls ${Math.round(calls/frames)}/frame\nTriangles  ${Math.round(tris/frames).toLocaleString()}/frame\nCam dist   ${Math.round(gd)} m\nLOD chunks  ${q.vegChunksVisible??"-"} veg · ${q.nearTreeCells??"-"} near-tree\nTerrain     ${(tl.terrainTris||0).toLocaleString()} tris · levels ${(tl.levels||[]).join("/")}`},1000);
 // bookmarks
 const GYM_BM={visitor:[1262,-98,520,.8],trex:[1215,-55,190,.42],log:[245,-1698,650,.8],secret:[540,1668,750,.8],
  summit:[-2621,800,950,.85]};
